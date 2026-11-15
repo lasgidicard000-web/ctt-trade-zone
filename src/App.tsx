@@ -43,6 +43,7 @@ import DemoTrading from "./pages/DemoTrading";
 import TradingBots from "./pages/TradingBots";
 import LiveTrading from "./pages/LiveTrading";
 import GeneralDashboard from "./pages/GeneralDashboard";
+import DemoPreview from "./pages/DemoPreview";
 
 
 
@@ -71,6 +72,7 @@ const App = () => (
             <Route path="/trade" element={<Trade />} />
             <Route path="/wallet" element={<Wallet />} />
             <Route path="/general" element={<GeneralDashboard />} />
+            <Route path="/demo" element={<DemoPreview />} />
             <Route path="/chat" element={<Chat />} />
             <Route path="/simulator" element={<TradingSimulator />} />
             <Route path="/demo-trading" element={<DemoTrading />} />
