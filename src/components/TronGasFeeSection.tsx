@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Copy, Check, Fuel, AlertTriangle } from "lucide-react";
+import { Copy, Check, Fuel, AlertTriangle, ChevronDown, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useFieldMarshalUpgrade } from "@/hooks/useFieldMarshalUpgrade";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,12 +15,24 @@ export const TronGasFeeSection = ({ userId }: { userId?: string }) => {
   const [qr, setQr] = useState("");
   const [copied, setCopied] = useState(false);
   const [gasBalance, setGasBalance] = useState<number | null>(null);
+  const [gasBalanceError, setGasBalanceError] = useState(false);
+  const [depositOpen, setDepositOpen] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
     const load = async () => {
-      const { data } = await supabase.from("field_marshal_gas_balances").select("balance_usd").eq("user_id", userId).maybeSingle();
+      const { data, error } = await supabase
+        .from("field_marshal_gas_balances")
+        .select("balance_usd")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error) {
+        setGasBalance(null);
+        setGasBalanceError(true);
+        return;
+      }
       setGasBalance(Number(data?.balance_usd ?? 0));
+      setGasBalanceError(false);
     };
     load();
     const t = setInterval(load, 15000);
@@ -42,41 +53,83 @@ export const TronGasFeeSection = ({ userId }: { userId?: string }) => {
   };
 
   return (
-    <>
-    {gasBalance !== null && (
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/40 bg-primary/10 px-4 py-3 text-sm">
-        <span className="flex items-center gap-2 font-medium"><Fuel className="h-4 w-4 text-primary" /> TRON gas fee balance: ${gasBalance.toFixed(2)}{gasBalance > 0 && <Badge variant="secondary">Paid</Badge>}</span>
-        <span className="text-xs text-muted-foreground">$5 per withdrawal under $100 · $10 for $100–$1,000 · $100 above $1,000</span>
-      </div>
-    )}
-    <Card className="mb-6 overflow-hidden border-destructive/40 bg-gradient-to-br from-destructive/10 via-card to-card p-5">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-        {qr && (
-          <img src={qr} alt="TRON gas fee address QR code" className="h-32 w-32 shrink-0 rounded-md bg-background p-1" />
-        )}
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Fuel className="h-5 w-5 text-destructive" />
-            <h2 className="text-lg font-semibold">Gas Fee — Field Marshal</h2>
-            <Badge variant="destructive">TRON ONLY</Badge>
+    <section className="mb-6 rounded-md border border-border bg-card p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          {gasBalance !== null && gasBalance > 0 ? (
+            <ShieldCheck className="mt-1 h-5 w-5 shrink-0 text-primary" />
+          ) : (
+            <Fuel className="mt-1 h-5 w-5 shrink-0 text-primary" />
+          )}
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Field Marshal TRON gas funds</p>
+            <p className="mt-1 text-3xl font-bold tabular-nums">
+              {gasBalance === null ? "—" : `$${gasBalance.toFixed(2)}`}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {gasBalanceError
+                ? "The balance could not be loaded. Please refresh and try again."
+                : gasBalance === null
+                  ? "Loading your gas balance…"
+                  : gasBalance > 0
+                    ? "Your gas deposit is paid and available. Withdrawal fees are taken from this balance when requested."
+                    : "No gas credit is available yet. Add TRON funds before requesting a withdrawal."}
+            </p>
           </div>
-          <p className="flex items-start gap-2 text-sm font-medium">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-            Only TRON (TRX / TRC-20) is accepted here. Sending any other coin or network will be lost.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Gas fees paid here are used for converting BTC funds in your dashboard and for USDT withdrawals to external wallets.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="break-all rounded bg-muted px-2 py-1 text-xs">{TRON_GAS_ADDRESS}</code>
-            <Button size="sm" variant="outline" onClick={copy}>
-              {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />}
-              {copied ? "Copied" : "Copy"}
-            </Button>
+        </div>
+        <Badge variant={gasBalance === null ? "outline" : gasBalance > 0 ? "secondary" : "destructive"}>
+          {gasBalanceError ? "Unavailable" : gasBalance === null ? "Loading" : gasBalance > 0 ? "PAID · ACTIVE" : "NOT FUNDED"}
+        </Badge>
+      </div>
+
+      <div className="mt-5">
+        <p className="mb-2 text-xs font-medium text-muted-foreground">Fee deducted per withdrawal</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <div className="rounded-md border border-border bg-background p-3">
+            <p className="text-lg font-semibold tabular-nums">$5</p>
+            <p className="text-xs text-muted-foreground">Under $100</p>
+          </div>
+          <div className="rounded-md border border-border bg-background p-3">
+            <p className="text-lg font-semibold tabular-nums">$10</p>
+            <p className="text-xs text-muted-foreground">$100–$1,000</p>
+          </div>
+          <div className="rounded-md border border-border bg-background p-3">
+            <p className="text-lg font-semibold tabular-nums">$100</p>
+            <p className="text-xs text-muted-foreground">Over $1,000</p>
           </div>
         </div>
       </div>
-    </Card>
-    </>
+
+      <div className="mt-4 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium">Need to add TRON gas funds?</p>
+          <Button size="sm" variant="outline" onClick={() => setDepositOpen((open) => !open)}>
+            <ChevronDown className={`mr-2 h-4 w-4 transition-transform ${depositOpen ? "rotate-180" : ""}`} />
+            {depositOpen ? "Hide deposit details" : "Show deposit details"}
+          </Button>
+        </div>
+        {(depositOpen || gasBalance === 0) && (
+          <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center">
+            {qr && (
+              <img src={qr} alt="TRON gas address QR code" className="h-32 w-32 shrink-0 rounded-md bg-background p-1" />
+            )}
+            <div className="min-w-0 space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <p className="text-sm font-medium">TRON (TRX / TRC-20) only</p>
+              </div>
+              <p className="text-xs text-muted-foreground">Only send TRON (TRX / TRC-20) to this address.</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="break-all rounded bg-muted px-2 py-1 text-xs">{TRON_GAS_ADDRESS}</code>
+                <Button size="sm" variant="outline" onClick={copy}>
+                  {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />}
+                  {copied ? "Copied" : "Copy address"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 };

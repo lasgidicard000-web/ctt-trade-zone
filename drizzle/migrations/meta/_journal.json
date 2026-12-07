@@ -85,6 +85,13 @@
       "when": 1794492868635,
       "tag": "0011_credit_jeremy_tron_gas_and_fix_entitlements",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796610997750,
+      "tag": "0012_apply_jeremy_ctt_card_fee",
+      "breakpoints": true
     }
   ]
 }

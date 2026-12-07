@@ -2601,6 +2601,10 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_debit_jeremy_ctt_card_fee: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       admin_decide_bank_withdrawal: {
         Args: { _approve: boolean; _note?: string; _withdrawal_id: string }
         Returns: Json
