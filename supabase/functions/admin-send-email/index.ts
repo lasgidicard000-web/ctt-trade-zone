@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { z } from 'npm:zod@3.23.8'
+import { sendTemplateEmail } from '../_shared/transactional-email-templates/send-email.ts'
 
 const BodySchema = z.object({
   recipientEmail: z.string().trim().email().max(255),
@@ -83,21 +84,6 @@ Deno.serve(async (req) => {
 
     const recipient = input.recipientEmail.toLowerCase()
 
-    const { data: suppressed } = await admin
-      .from('suppressed_emails')
-      .select('reason')
-      .eq('email', recipient)
-      .maybeSingle()
-
-    if (suppressed) {
-      return json(
-        {
-          error: `This address is on the suppression list (${suppressed.reason}) and cannot be emailed.`,
-        },
-        400
-      )
-    }
-
     // --- Thread: continue an existing conversation or start a new one ---
     let threadId = input.threadId ?? null
     if (threadId) {
@@ -162,15 +148,9 @@ Deno.serve(async (req) => {
     const origin = (input.appOrigin ?? DEFAULT_ORIGIN).replace(/\/$/, '')
     const replyUrl = `${origin}/reply/${replyToken}`
 
-    const sendRes = await fetch(`${supabaseUrl}/functions/v1/send-transactional-email`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({
-        templateName: 'admin-message',
-        recipientEmail: recipient,
+    let sendResult
+    try {
+      sendResult = await sendTemplateEmail('admin-message', recipient, {
         idempotencyKey,
         templateData: {
           subject: input.subject,
@@ -181,13 +161,52 @@ Deno.serve(async (req) => {
           recipientName: input.recipientName,
           replyUrl,
         },
-      }),
-    })
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to send email'
+      const { error: logError } = await admin.from('email_send_log').insert({
+        message_id: idempotencyKey,
+        template_name: 'admin-message',
+        recipient_email: recipient,
+        status: 'failed',
+        error_message: message.slice(0, 1000),
+      })
+      if (logError) {
+        console.error('Failed to record email failure', {
+          code: logError.code,
+          message: logError.message,
+        })
+      }
+      console.error('admin email send failed', message)
+      return json({ error: message }, 502)
+    }
 
-    const sendJson = await sendRes.json().catch(() => ({}))
-    if (!sendRes.ok) {
-      console.error('send-transactional-email failed', sendJson)
-      return json({ error: (sendJson as any).error ?? 'Failed to send email' }, 502)
+    const managedMessageId = sendResult.sent ? sendResult.messageId ?? null : null
+    const logMessageId = managedMessageId ?? idempotencyKey
+    const { error: logError } = await admin.from('email_send_log').insert({
+      message_id: logMessageId,
+      template_name: 'admin-message',
+      recipient_email: recipient,
+      status: sendResult.sent ? 'sent' : 'suppressed',
+    })
+    if (logError) {
+      console.error('Failed to record email outcome', {
+        code: logError.code,
+        message: logError.message,
+      })
+    }
+
+    if (managedMessageId && messageRow?.id) {
+      const { error: messageUpdateError } = await admin
+        .from('mail_messages')
+        .update({ message_id: managedMessageId })
+        .eq('id', messageRow.id)
+      if (messageUpdateError) {
+        console.error('Failed to link message to delivery history', {
+          code: messageUpdateError.code,
+          message: messageUpdateError.message,
+        })
+      }
     }
 
     await admin
@@ -208,7 +227,11 @@ Deno.serve(async (req) => {
       reason: 'manual webmail send',
     })
 
-    return json({ success: true, threadId, ...sendJson })
+    return json({
+      success: sendResult.sent,
+      threadId,
+      ...(sendResult.sent ? {} : { reason: sendResult.reason }),
+    })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Server error'
     console.error('admin-send-email error', message)

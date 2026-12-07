@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { RefreshCw, Server, MailWarning, Mail } from "lucide-react";
+import { RefreshCw, Server, MailWarning } from "lucide-react";
 import { cloud } from "./api";
 
 export const OpsPanel = () => {
@@ -56,38 +56,6 @@ export const OpsPanel = () => {
               {f}
             </Badge>
           ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Mail className="h-4 w-4" /> Email queue state
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 text-xs sm:grid-cols-3">
-          {data?.emailState ? (
-            <>
-              <div>
-                <div className="text-muted-foreground">Batch size</div>
-                <div className="font-semibold">{data.emailState.batch_size}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Send delay</div>
-                <div className="font-semibold">{data.emailState.send_delay_ms} ms</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Retry paused until</div>
-                <div className="font-semibold">
-                  {data.emailState.retry_after_until
-                    ? new Date(data.emailState.retry_after_until).toLocaleString()
-                    : "not paused"}
-                </div>
-              </div>
-            </>
-          ) : (
-            <p className="text-muted-foreground">No queue state row.</p>
-          )}
         </CardContent>
       </Card>
 

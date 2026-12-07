@@ -467,13 +467,18 @@ export default function Composer({
       return;
     }
 
+    if ((data as any)?.reason === "recipient_suppressed") {
+      toast.error("This recipient has unsubscribed or cannot receive email.");
+      return;
+    }
+
     if (draftId) {
       await supabase.from("mail_drafts" as any).delete().eq("id", draftId);
       setDraftId(null);
       onDraftsChanged();
     }
 
-    toast.success(`Message queued for ${recipient.trim()}`);
+    toast.success(`Message sent to ${recipient.trim()}`);
     setBody("");
     setSubject("");
     setHeading("");

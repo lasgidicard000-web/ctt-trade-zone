@@ -12,7 +12,8 @@ export type CloudAction =
   | "storage-list"
   | "storage-signed-url"
   | "storage-delete"
-  | "ops-overview";
+  | "ops-overview"
+  | "email-log";
 
 export async function cloud<T = any>(action: CloudAction, payload: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke("admin-cloud", {

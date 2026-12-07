@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, RefreshCw } from "lucide-react";
 import { statusClass, type LogRow, type MailMessage } from "./types";
+import { cloud } from "@/components/admin/cloud/api";
 
 interface OutboxListProps {
   refreshKey: number;
@@ -20,14 +21,8 @@ export default function OutboxList({ refreshKey, onOpen, onRefresh }: OutboxList
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [{ data: logData }, { data: msgData }] = await Promise.all([
-        supabase
-          .from("email_send_log" as any)
-          .select(
-            "id, message_id, template_name, recipient_email, status, error_message, created_at"
-          )
-          .order("created_at", { ascending: false })
-          .limit(300),
+      const [logResponse, { data: msgData }] = await Promise.all([
+        cloud<{ logs: LogRow[] }>("email-log", { limit: 300 }),
         supabase
           .from("mail_messages" as any)
           .select("id, thread_id, message_id, created_at, direction")
@@ -35,7 +30,7 @@ export default function OutboxList({ refreshKey, onOpen, onRefresh }: OutboxList
           .order("created_at", { ascending: false })
           .limit(300),
       ]);
-      setLogs(((logData ?? []) as unknown) as LogRow[]);
+      setLogs(logResponse.logs);
       setSent(((msgData ?? []) as unknown) as MailMessage[]);
       setLoading(false);
     };

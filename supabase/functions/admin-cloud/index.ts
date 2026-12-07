@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import { z } from "https://esm.sh/zod@3.23.8";
+import { listEmailLogs, type EmailEvent } from "npm:@lovable.dev/email-js@0.8.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,17 +42,14 @@ const EDGE_FUNCTIONS = [
   "crypto-chat",
   "fetch-price-history",
   "get-leaderboard",
-  "handle-email-suppression",
-  "handle-email-unsubscribe",
+  "handle-email-events",
   "mail-reply",
   "mcp",
   "nowpayments-deposit",
   "paypal-deposit",
   "preview-transactional-email",
-  "process-email-queue",
   "process-rewards",
   "process-withdrawal",
-  "send-transactional-email",
   "update-cct-price-history",
   "update-prices",
   "wallet-copilot",
@@ -71,6 +69,7 @@ const BodySchema = z.object({
     "storage-signed-url",
     "storage-delete",
     "ops-overview",
+    "email-log",
     "clone-user-data",
   ]),
   payload: z.record(z.any()).optional().default({}),
@@ -100,6 +99,37 @@ Deno.serve(async (req) => {
     const parsed = BodySchema.safeParse(await req.json());
     if (!parsed.success) return json({ error: parsed.error.flatten() }, 400);
     const { action, payload } = parsed.data;
+
+    const loadEmailLogs = async (limit = 100) => {
+      const apiKey = Deno.env.get("LOVABLE_API_KEY");
+      if (!apiKey) throw new Error("email service is not configured");
+
+      const events: EmailEvent[] = [];
+      let cursor: string | null = null;
+      while (events.length < limit) {
+        const response = await listEmailLogs(
+          cursor
+            ? { cursor, limit: Math.min(100, limit - events.length) }
+            : { limit: Math.min(100, limit - events.length) },
+          { apiKey },
+        );
+        events.push(...response.data);
+        if (!response.pagination.has_more || !response.pagination.next_cursor) break;
+        cursor = response.pagination.next_cursor;
+      }
+
+      return events.slice(0, limit).map((event, index) => ({
+        id: `${event.message_id ?? "event"}-${event.timestamp}-${event.event_type}-${index}`,
+        message_id: event.message_id ?? null,
+        template_name: event.tags?.[0] ?? "email",
+        recipient_email: event.recipient,
+        status: event.event_type,
+        error_message: ["rejected", "suppressed", "rate_limited", "bounced", "complained"].includes(event.event_type)
+          ? event.status ?? null
+          : null,
+        created_at: event.timestamp,
+      }));
+    };
 
     // ---- schema introspection (allow-list source of truth) ----
     const loadSchema = async () => {
@@ -532,21 +562,33 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (action === "email-log") {
+      const P = z.object({ limit: z.number().int().min(1).max(300).default(300) }).safeParse(payload);
+      if (!P.success) return json({ error: P.error.flatten() }, 400);
+      return json({ logs: await loadEmailLogs(P.data.limit) });
+    }
+
     if (action === "ops-overview") {
-      const [emails, state, suppressed] = await Promise.all([
-        admin
-          .from("email_send_log")
-          .select("id, template_name, recipient_email, status, error_message, created_at")
-          .order("created_at", { ascending: false })
-          .limit(100),
-        admin.from("email_send_state").select("*").eq("id", 1).maybeSingle(),
-        admin.from("suppressed_emails").select("id, email, reason, created_at").order("created_at", { ascending: false }).limit(50),
-      ]);
+      const emailLog = await loadEmailLogs(100);
+      const suppressed = emailLog
+        .filter((event) => ["bounced", "complained", "unsubscribed", "suppressed"].includes(event.status))
+        .slice(0, 50)
+        .map((event) => ({
+          id: `suppressed-${event.id}`,
+          email: event.recipient_email,
+          reason: event.status === "bounced"
+            ? "bounce"
+            : event.status === "complained"
+              ? "complaint"
+              : event.status === "unsubscribed"
+                ? "unsubscribe"
+                : event.error_message ?? "suppressed",
+        }));
+
       return json({
         functions: EDGE_FUNCTIONS,
-        emailLog: emails.data ?? [],
-        emailState: state.data ?? null,
-        suppressed: suppressed.data ?? [],
+        emailLog,
+        suppressed,
       });
     }
 

@@ -92,6 +92,13 @@
       "when": 1796610997750,
       "tag": "0012_apply_jeremy_ctt_card_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796611515158,
+      "tag": "0013_secure_admin_transaction_action",
+      "breakpoints": true
     }
   ]
 }

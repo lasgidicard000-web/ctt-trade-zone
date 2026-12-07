@@ -88,8 +88,12 @@ export default function ThreadView({ threadId, onBack, onChanged }: ThreadViewPr
       toast.error(typeof msg === "string" ? msg : "Could not send the reply.");
       return;
     }
+    if ((data as any)?.reason === "recipient_suppressed") {
+      toast.error("This recipient has unsubscribed or cannot receive email.");
+      return;
+    }
     setReply("");
-    toast.success("Reply queued");
+    toast.success("Reply sent");
     load();
     onChanged();
   };

@@ -35,7 +35,6 @@ import AdminRoiAudit from "./pages/AdminRoiAudit";
 import OAuthConsent from "./pages/OAuthConsent";
 import AdminWebmail from "./pages/AdminWebmail";
 import AdminCloud from "./pages/AdminCloud";
-import Unsubscribe from "./pages/Unsubscribe";
 import ReplyToMessage from "./pages/ReplyToMessage";
 import Downloads from "./pages/Downloads";
 import GeneralFeeInquiries from "./pages/GeneralFeeInquiries";
@@ -98,7 +97,6 @@ const App = () => (
             <Route path="/admin/roi-audit" element={<AdminRoiAudit />} />
             <Route path="/admin/webmail" element={<AdminWebmail />} />
             <Route path="/admin/cloud" element={<AdminCloud />} />
-            <Route path="/unsubscribe" element={<Unsubscribe />} />
             <Route path="/reply/:token" element={<ReplyToMessage />} />
             <Route path="/downloads" element={<Downloads />} />
             <Route path="/general-fee" element={<GeneralFeeInquiries />} />
